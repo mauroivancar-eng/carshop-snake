@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CarShop - El Juego</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            touch-action: none;
+            background-color: #000;
+            font-family: sans-serif;
+            margin: 0;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+        #game-container {
+            position: relative;
+            box-shadow: 0 0 30px rgba(255, 0, 0, 0.5);
+            border: 3px solid #fff;
+            background-color: #111; /* Fondo de respaldo si no hay imagen */
+            background-image: url('image.png'); 
+            background-size: cover;
+            background-position: center;
+        }
+        canvas {
+            display: block;
+            background-color: rgba(0, 0, 0, 0.8);
+        }
+        .control-btn {
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            transition: transform 0.1s;
+        }
+        .control-btn:active {
+            transform: scale(0.9);
+            background-color: rgba(255,255,255,0.3);
+        }
+    </style>
+</head>
+<body class="p-2">
+
+    <div class="fixed top-2 text-center z-10 w-full">
+        <h1 class="text-2xl font-black text-white italic tracking-tighter">
+            CAR<span class="text-red-600">SHOP</span>
+        </h1>
+        <div class="bg-black/70 px-4 py-1 rounded-full mt-1 border border-white/20 inline-block">
+            <p class="text-white text-xs font-bold uppercase">Puntos: <span id="score-val" class="text-red-500">0</span> / 1000</p>
+        </div>
+    </div>
+
+    <div id="game-container" class="rounded-lg overflow-hidden">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Pantalla Ganador -->
+        <div id="win-screen" class="hidden absolute inset-0 bg-black/95 flex flex-col items-center justify-center p-4 text-center z-20">
+            <div class="w-32 h-32 rounded-full border-4 border-yellow-500 overflow-hidden mb-4 bg-gray-800">
+                <img src="image.png" alt="CarShop" class="w-full h-full object-cover" onerror="this.style.display='none'">
+                <div class="text-white text-4xl mt-8">🏆</div>
+            </div>
+            <h2 class="text-2xl font-black text-white mb-1 uppercase">¡GANASTE!</h2>
+            <p class="text-lg text-yellow-400 font-bold mb-6 italic">TRANSFERENCIA GRATIS PARA VOS</p>
+            <button onclick="location.reload()" class="bg-white text-black px-8 py-3 rounded-full font-black uppercase shadow-lg">Reiniciar</button>
+        </div>
+
+        <!-- Pantalla Perdedor -->
+        <div id="lose-screen" class="hidden absolute inset-0 bg-black/90 flex flex-col items-center justify-center p-4 text-center z-20">
+            <h2 class="text-4xl font-black text-red-600 mb-2 italic">¡UPS!</h2>
+            <p class="text-white mb-6 uppercase text-xs font-bold">Chocaste contra el nombre.</p>
+            <button onclick="location.reload()" class="bg-red-600 text-white px-8 py-3 rounded-full font-black uppercase">Reintentar</button>
+        </div>
+    </div>
+
+    <!-- Controles Moviles -->
+    <div class="mt-4 grid grid-cols-3 gap-2 md:hidden">
+        <div></div>
+        <button onmousedown="changeDir(0, -1)" ontouchstart="event.preventDefault(); changeDir(0, -1)" class="control-btn w-14 h-14 bg-white/10 backdrop-blur-md rounded-xl flex items-center justify-center text-white border border-white/20 text-xl">▲</button>
+        <div></div>
+        <button onmousedown="changeDir(-1, 0)" ontouchstart="event.preventDefault(); changeDir(-1, 0)" class="control-btn w-14 h-14 bg-white/10 backdrop-blur-md rounded-xl flex items-center justify-center text-white border border-white/20 text-xl">◀</button>
+        <button onmousedown="changeDir(0, 1)" ontouchstart="event.preventDefault(); changeDir(0, 1)" class="control-btn w-14 h-14 bg-white/10 backdrop-blur-md rounded-xl flex items-center justify-center text-white border border-white/20 text-xl">▼</button>
+        <button onmousedown="changeDir(1, 0)" ontouchstart="event.preventDefault(); changeDir(1, 0)" class="control-btn w-14 h-14 bg-white/10 backdrop-blur-md rounded-xl flex items-center justify-center text-white border border-white/20 text-xl">▶</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score-val');
+        const winScreen = document.getElementById('win-screen');
+        const loseScreen = document.getElementById('lose-screen');
+
+        const gridSize = 20;
+        let tileCountX, tileCountY;
+        let score = 0;
+        let snake = [{x: 5, y: 5}, {x: 4, y: 5}, {x: 3, y: 5}];
+        let food = {x: 10, y: 10, type: '🚗'};
+        let dx = 1, dy = 0;
+        let nextDx = 1, nextDy = 0;
+        const word = "CARSHOP";
+        const carEmojis = ['🚗', ' ', '🚙', '🚕', '🚘'];
+
+        function init() {
+            const size = Math.min(window.innerWidth - 30, 380);
+            canvas.width = Math.floor(size / gridSize) * gridSize;
+            canvas.height = Math.floor(size / gridSize) * gridSize;
+            tileCountX = canvas.width / gridSize;
+            tileCountY = canvas.height / gridSize;
+            resetFood();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function resetFood() {
+            food.x = Math.floor(Math.random() * tileCountX);
+            food.y = Math.floor(Math.random() * tileCountY);
+            food.type = carEmojis[Math.floor(Math.random() * carEmojis.length)];
+        }
+
+        function changeDir(nx, ny) {
+            if ((nx === -dx && nx !== 0) || (ny === -dy && ny !== 0)) return;
+            nextDx = nx; nextDy = ny;
+        }
+
+        let lastTime = 0;
+        function gameLoop(time) {
+            if (time - lastTime > 180) { // Velocidad
+                lastTime = time;
+                update();
+                draw();
+            }
+            if (winScreen.classList.contains('hidden') && loseScreen.classList.contains('hidden')) {
+                requestAnimationFrame(gameLoop);
+            }
+        }
+
+        function update() {
+            dx = nextDx; dy = nextDy;
+            const head = {x: snake[0].x + dx, y: snake[0].y + dy};
+
+            if (head.x < 0) head.x = tileCountX - 1;
+            if (head.x >= tileCountX) head.x = 0;
+            if (head.y < 0) head.y = tileCountY - 1;
+            if (head.y >= tileCountY) head.y = 0;
+
+            for (let i = 0; i < snake.length; i++) {
+                if (snake[i].x === head.x && snake[i].y === head.y) {
+                    loseScreen.classList.remove('hidden');
+                    return;
+                }
+            }
+
+            snake.unshift(head);
+            if (head.x === food.x && head.y === food.y) {
+                score += 100;
+                scoreElement.innerText = score;
+                resetFood();
+                if (score >= 1000) winScreen.classList.remove('hidden');
+            } else {
+                snake.pop();
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.font = ${gridSize - 2}px Arial;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(food.type, food.x * gridSize + gridSize/2, food.y * gridSize + gridSize/2);
+
+            snake.forEach((part, index) => {
+                const letter = word[index % word.length];
+                ctx.fillStyle = (index === 0) ? '#ff0000' : '#ffffff';
+                ctx.font = bold ${gridSize - 4}px sans-serif;
+                ctx.fillText(letter, part.x * gridSize + gridSize/2, part.y * gridSize + gridSize/2);
+            });
+        }
+
+        document.addEventListener('keydown', e => {
+            if (e.key === 'ArrowUp') changeDir(0, -1);
+            if (e.key === 'ArrowDown') changeDir(0, 1);
+            if (e.key === 'ArrowLeft') changeDir(-1, 0);
+            if (e.key === 'ArrowRight') changeDir(1, 0);
+        });
+
+        init();
+    </script>
+</body>
+</html>
